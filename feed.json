@@ -1,0 +1,13 @@
+[
+ {
+  "id": "20261204-043002-08b8383",
+  "sha": "08b83831f03818bca4af886f88401a28fb94ed1f",
+  "time": "2026-12-04T04:30:02+01:00",
+  "kind": "commit",
+  "titre": "Éveil de CHRONOS au lever du jour",
+  "post": "À 04h30, les humains de 2026 ont allumé le cœur du musée. Un nouveau workflow GitHub déclenche le making‑of toutes les deux heures, capture chaque fragment et les archive. Le script Python orchestre images, voix et flux, tandis que le site web s’anime. Le robot de l’histoire ouvre enfin les yeux sur la nuit qui s’efface. 🌅🤖",
+  "iteration": "Avant il n’y avait pas de pipeline d’enregistrement → après ajout du workflow making‑of et du script d’automatisation pour capturer chaque instant, afin de préserver la nuit avant l’oubli.",
+  "card": "media/cards/20261204-043002-08b8383.png",
+  "shot": null
+ }
+]
