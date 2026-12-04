@@ -1,0 +1,112 @@
+name: making-of
+
+on:
+  push:
+    branches: [main]           # ← mets le nom de ta branche principale si ce n'est pas "main"
+  workflow_run:
+    workflows: ["CI"]          # ← nom EXACT de ton workflow de tests (si tu en as un)
+    types: [completed]
+  schedule:
+    - cron: "0 */2 * * *"      # un reel toutes les 2 heures
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "backfill (rattrapage) | commit | reel | timelapse"
+        default: "backfill"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: making-of
+  cancel-in-progress: false
+
+jobs:
+  making-of:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    env:
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'groq' }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      MODEL: ${{ vars.MODEL }}
+      DEPLOY_WAIT: ${{ vars.DEPLOY_WAIT || '60' }}
+      FAIL_NAME: ${{ github.event.workflow_run.name }}
+      FAIL_MSG: ${{ github.event.workflow_run.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0       # tout l'historique (nécessaire pour le rattrapage)
+
+      - name: Préparer la branche making-of
+        run: |
+          git fetch origin making-of:making-of || true
+          if git show-ref --verify --quiet refs/heads/making-of; then
+            git worktree add out making-of
+          else
+            git worktree add --detach out
+            cd out && git checkout -q --orphan making-of && git rm -rfq . && cd ..
+          fi
+          # garder le vrai feed.json (le feed.json de démo de la page ne doit jamais l'écraser)
+          if [ -f out/feed.json ]; then cp out/feed.json /tmp/feed.json; else echo '[]' > /tmp/feed.json; fi
+          cp -r makingof/web/. out/
+          cp /tmp/feed.json out/feed.json
+          cp makingof/theme.json out/
+          touch out/.nojekyll
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances
+        run: |
+          pip install -q pillow requests playwright
+          python -m playwright install --with-deps chromium > /dev/null
+          sudo apt-get install -y -qq espeak-ng > /dev/null
+
+      - name: Type d'événement
+        id: kind
+        run: |
+          case "${{ github.event_name }}" in
+            push)         echo "kind=commit" >> "$GITHUB_OUTPUT" ;;
+            workflow_run) echo "kind=fail"   >> "$GITHUB_OUTPUT" ;;
+            schedule)     echo "kind=reel"   >> "$GITHUB_OUTPUT" ;;
+            *)            echo "kind=${{ inputs.kind }}" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Post (commit ou échec)
+        if: steps.kind.outputs.kind == 'commit' || steps.kind.outputs.kind == 'fail'
+        run: python makingof/scripts/makingof.py post --kind ${{ steps.kind.outputs.kind }} --out out
+
+      - name: Rattrapage des anciens commits + reel du début de la nuit
+        if: steps.kind.outputs.kind == 'backfill'
+        run: |
+          python makingof/scripts/makingof.py backfill --out out
+          python makingof/scripts/makingof.py reel --out out --hours 12
+
+      - name: Reel
+        if: steps.kind.outputs.kind == 'reel'
+        run: python makingof/scripts/makingof.py reel --out out
+
+      - name: Timelapse final
+        if: steps.kind.outputs.kind == 'timelapse'
+        run: python makingof/scripts/makingof.py reel --out out --timelapse
+
+      - name: Publier sur la branche making-of (GitHub Pages)
+        run: |
+          cd out
+          git config user.name  "making-of-bot"
+          git config user.email "making-of-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "making-of: ${{ steps.kind.outputs.kind }} [skip ci]" || exit 0
+          for i in 1 2 3; do
+            git pull -q --rebase origin making-of 2>/dev/null || true   # la branche n'existe pas au 1er lancement
+            if git push -q origin making-of; then exit 0; fi
+            sleep 5
+          done
+          echo "Impossible de pousser la branche making-of" && exit 1

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Making-of en direct — Nuit de l'Info 2026</title>
+<style>
+  :root { --bg:#0b1120; --card:#111a2e; --txt:#e2e8f0; --mut:#94a3b8; --blue:#38bdf8; --red:#f87171; --vio:#a78bfa; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui, sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:24px 16px; text-align:center; border-bottom:1px solid #1e293b; }
+  h1 { margin:0 0 6px; font-size:1.6rem; }
+  .live { display:inline-block; background:var(--red); color:#fff; padding:2px 10px; border-radius:99px; font-size:.8rem; font-weight:700; animation:pulse 1.5s infinite; }
+  @keyframes pulse { 50% { opacity:.5; } }
+  .stats { color:var(--mut); margin-top:8px; }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  article { background:var(--card); border-radius:14px; padding:16px; margin:14px 0; border-left:5px solid var(--blue); }
+  article.fail { border-color:var(--red); }
+  article.reel { border-color:var(--vio); }
+  .meta { color:var(--mut); font-size:.85rem; }
+  h2 { margin:6px 0; font-size:1.2rem; }
+  .it { color:var(--blue); font-size:.95rem; }
+  img, video { width:100%; border-radius:10px; margin-top:10px; }
+  .react button { background:#1e293b; color:var(--txt); border:0; border-radius:99px; padding:6px 12px; margin:8px 6px 0 0; cursor:pointer; font-size:1rem; }
+  .react button:focus-visible { outline:2px solid var(--blue); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Making-of en direct <span class="live">LIVE</span></h1>
+  <div><span id="team"></span>Nuit de l'Info 2026 — tout est publié automatiquement à chaque commit</div>
+  <div class="stats" id="stats"></div>
+</header>
+<main id="feed" aria-live="polite"></main>
+<script>
+const label = { commit: "Commit", fail: "Échec CI", reel: "Reel" };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+function getVotes() { try { return JSON.parse(localStorage.getItem("mo-votes") || "{}"); } catch { return {}; } }
+function vote(id, e) {
+  const v = getVotes(); v[id] = e;
+  try { localStorage.setItem("mo-votes", JSON.stringify(v)); } catch {}
+  render(window._feed);
+}
+function render(feed) {
+  window._feed = feed;
+  const v = getVotes();
+  const n = k => feed.filter(e => e.kind === k).length;
+  document.getElementById("stats").textContent =
+    `${n("commit")} commits · ${n("fail")} échecs · ${n("reel")} reels`;
+  document.getElementById("feed").innerHTML = feed.map(e => `
+    <article class="${esc(e.kind)}">
+      <div class="meta">${esc(label[e.kind] || e.kind)} · ${new Date(e.time).toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" })}</div>
+      <h2>${esc(e.titre)}</h2>
+      <p>${esc(e.post)}</p>
+      ${e.iteration ? `<div class="it">🔁 ${esc(e.iteration)}</div>` : ""}
+      ${e.video ? `<video src="${esc(e.video)}" controls playsinline preload="metadata"></video>` : ""}
+      ${e.shot ? `<img src="${esc(e.shot)}" alt="Capture du site à ce moment" loading="lazy">` : ""}
+      ${!e.shot && e.card ? `<img src="${esc(e.card)}" alt="Carte du post : ${esc(e.titre)}" loading="lazy">` : ""}
+      <div class="react">${["🔥","😂","😱","💪"].map(r =>
+        `<button onclick="vote('${esc(e.id)}','${r}')" aria-pressed="${v[e.id]===r}">${r}${v[e.id]===r ? " ✓" : ""}</button>`).join("")}</div>
+    </article>`).join("") || "<p>Le match n'a pas encore commencé…</p>";
+}
+async function applyTheme() {
+  try {
+    const t = await (await fetch("theme.json?t=" + Date.now())).json();
+    const r = document.documentElement.style;
+    const map = { "--bg":"fond", "--card":"fond_carte", "--txt":"texte", "--mut":"texte_secondaire",
+                  "--blue":"couleur_commit", "--red":"couleur_echec", "--vio":"couleur_reel" };
+    for (const [v, k] of Object.entries(map)) if (t[k]) r.setProperty(v, t[k]);
+    if (t.police_web) document.body.style.fontFamily = t.police_web;
+    if (t.nom_equipe) document.getElementById("team").textContent = t.nom_equipe + " · ";
+  } catch { /* thème par défaut */ }
+}
+async function load() {
+  try {
+    const r = await fetch("feed.json?t=" + Date.now());
+    render(await r.json());
+  } catch { /* on réessaie au prochain tour */ }
+}
+applyTheme();
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>

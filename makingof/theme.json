@@ -1,0 +1,16 @@
+{
+  "_aide": "Design system CHRONOS 2046. Polices .ttf (facultatif) dans makingof/fonts/, logo .png (facultatif) dans makingof/",
+  "nom_equipe": "CHRONOS 2046",
+  "hashtag": "#NuitDeLInfo2026",
+  "fond": "#05060a",
+  "fond_carte": "#0a1224",
+  "texte": "#e8e4da",
+  "texte_secondaire": "#a8a49a",
+  "couleur_commit": "#d9a441",
+  "couleur_echec": "#ff5a5f",
+  "couleur_reel": "#3fb8ff",
+  "police": "",
+  "police_gras": "",
+  "police_web": "Inter, system-ui, sans-serif",
+  "logo": ""
+}
